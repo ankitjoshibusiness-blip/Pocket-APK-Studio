@@ -103,8 +103,9 @@ class BuiltInTerminalActivity : Activity(), TerminalSessionClient, TerminalViewC
         terminalView.requestFocus()
     }
 
-    private fun toolButton(label: String, action: () -> Unit,
-                           params: LinearLayout.LayoutParams = LinearLayout.LayoutParams(-2, dp(42))): Button =
+    private fun toolButton(label: String,
+                           params: LinearLayout.LayoutParams = LinearLayout.LayoutParams(-2, dp(42)),
+                           action: () -> Unit): Button =
         Button(this).apply {
             text = label
             textSize = 10f
