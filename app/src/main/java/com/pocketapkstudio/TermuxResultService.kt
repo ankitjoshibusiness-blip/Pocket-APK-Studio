@@ -145,6 +145,34 @@ internal object TermuxResultHandler {
             return
         }
 
+        if (intent.getStringExtra("task_type") == "termux_connection_test") {
+            val successful = exitCode == 0 && errCode == -1 &&
+                stdout.contains("TERMUX_CONNECTION_OK=1") &&
+                stdout.contains("TERMUX_CONNECTION_TEST_COMPLETE=1")
+            val combined = buildString {
+                if (stdout.isNotBlank()) append(stdout.trim())
+                if (stderr.isNotBlank()) append("\n\nERROR OUTPUT:\n").append(stderr.trim())
+                if (errMessage.isNotBlank()) append("\n\nTERMUX ERROR:\n").append(errMessage)
+                if (isBlank()) append("Termux returned an empty callback.")
+            }
+            val message = if (successful) {
+                "Termux RUN_COMMAND connection verified. Build-tool installation is now unlocked."
+            } else {
+                "Termux connection failed (exit=$exitCode, error=$errCode). Check RUN_COMMAND permission and allow-external-apps=true."
+            }
+            context.getSharedPreferences("build_state", Context.MODE_PRIVATE).edit()
+                .putBoolean("termux_connection_pending", false)
+                .putBoolean("termux_connection_verified", successful)
+                .putString("termux_connection_result", "Termux: INSTALLED\nRUN_COMMAND callback: " +
+                    (if (successful) "RECEIVED" else "FAILED / NOT VERIFIED") +
+                    "\nCommand exit code: $exitCode\n\n" + combined.takeLast(1400))
+                .putString("server_status", message)
+                .apply()
+            context.sendBroadcast(Intent("com.pocketapkstudio.TERMUX_CONNECTION_RESULT").setPackage(context.packageName))
+            Log.i("PocketAPKStudio", "Termux connection test finished. success=$successful exit=$exitCode err=$errCode")
+            return
+        }
+
         if (intent.getStringExtra("task_type") == "environment_setup") {
             val successful = exitCode == 0 && errCode == -1 && stdout.contains("BUILD_SERVER_READY=1")
             val combined = buildString {
