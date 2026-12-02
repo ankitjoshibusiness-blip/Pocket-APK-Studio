@@ -92,6 +92,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
     private lateinit var setupResults: TextView
     private lateinit var setupProgress: ProgressBar
     private lateinit var setupNextButton: Button
+    private lateinit var setupInstallButton: Button
     private lateinit var exportRecoveryButton: Button
     private var recoveryFilePath: String? = null
     private var analysisReportText: String = ""
@@ -106,6 +107,18 @@ class MainActivity : androidx.activity.ComponentActivity() {
             val prefs = getSharedPreferences("build_state", MODE_PRIVATE)
             if (intent?.action == "com.pocketapkstudio.RECOVERY_RESULT") {
                 refreshRecoveryResult()
+                return
+            }
+            if (intent?.action == "com.pocketapkstudio.TERMUX_CONNECTION_RESULT") {
+                val verified = prefs.getBoolean("termux_connection_verified", false)
+                if (::setupProgress.isInitialized) setupProgress.visibility = View.GONE
+                if (::setupStatus.isInitialized) setupStatus.text = if (verified) "Termux connection verified." else "Termux connection failed."
+                if (::setupResults.isInitialized) setupResults.text = prefs.getString("termux_connection_result", "No connection result.") ?: "No connection result."
+                if (::setupInstallButton.isInitialized) {
+                    setupInstallButton.isEnabled = verified
+                    setupInstallButton.alpha = if (verified) 1f else 0.45f
+                }
+                if (::serverStatus.isInitialized) serverStatus.text = prefs.getString("server_status", "Termux connection status unavailable.") ?: "Termux connection status unavailable."
                 return
             }
             if (intent?.action == "com.pocketapkstudio.SERVER_STATUS") {
@@ -181,6 +194,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val filter = IntentFilter("com.pocketapkstudio.BUILD_RESULT").apply {
+            addAction("com.pocketapkstudio.TERMUX_CONNECTION_RESULT")
             addAction("com.pocketapkstudio.SERVER_STATUS")
             addAction("com.pocketapkstudio.RECOVERY_RESULT")
         }
@@ -306,7 +320,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     private val termuxPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startAutomaticEnvironmentSetup()
+        if (granted) startTermuxConnectionTest()
         else {
             setupStatus.text = "Termux command permission was denied."
             setupResults.text = "Allow the Termux RUN_COMMAND permission in Android settings, then tap Scan & Setup again."
@@ -325,7 +339,6 @@ class MainActivity : androidx.activity.ComponentActivity() {
         } else {
             setupScreen.visibility = View.VISIBLE
             updateTermuxInstallStatus()
-            if (packageManager.getLaunchIntentForPackage("com.termux") != null) beginEnvironmentSetup()
         }
     }
 
@@ -356,7 +369,68 @@ class MainActivity : androidx.activity.ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             setupStatus.text = "Waiting for Termux command permission…"
             termuxPermissionLauncher.launch(permission)
-        } else startAutomaticEnvironmentSetup()
+        } else startTermuxConnectionTest()
+    }
+
+    private fun startTermuxConnectionTest() {
+        if (packageManager.getLaunchIntentForPackage("com.termux") == null) {
+            updateTermuxInstallStatus()
+            return
+        }
+        val prefs = getSharedPreferences("build_state", MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean("termux_connection_verified", false)
+            .putBoolean("termux_connection_pending", true)
+            .apply()
+        setupStatus.text = "Testing Termux command connection…"
+        setupResults.text = "Termux: INSTALLED\nRUN_COMMAND permission: GRANTED\nConnection test: WAITING FOR CALLBACK"
+        setupProgress.visibility = View.VISIBLE
+        setupInstallButton.isEnabled = false
+        setupInstallButton.alpha = 0.45f
+
+        val command = "set -e; printf 'TERMUX_CONNECTION_OK=1\\n'; id; printf 'TERMUX_CONNECTION_TEST_COMPLETE=1\\n'"
+        val resultIntent = Intent(this, TermuxResultReceiver::class.java).apply {
+            putExtra("task_type", "termux_connection_test")
+        }
+        val requestCode = (SystemClock.uptimeMillis() and 0x7fffffff).toInt()
+        val flags = PendingIntent.FLAG_ONE_SHOT or
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+        val callback = PendingIntent.getBroadcast(this, requestCode, resultIntent, flags)
+        val intent = Intent("com.termux.RUN_COMMAND").apply {
+            setClassName("com.termux", "com.termux.app.RunCommandService")
+            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", command))
+            putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
+            putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+            putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", callback)
+        }
+        try {
+            startService(intent)
+            prefs.edit().putString("server_status", "Termux connection test sent. Waiting for verified callback…").apply()
+            Handler(Looper.getMainLooper()).postDelayed({
+                val current = getSharedPreferences("build_state", MODE_PRIVATE)
+                if (current.getBoolean("termux_connection_pending", false)) {
+                    current.edit()
+                        .putBoolean("termux_connection_pending", false)
+                        .putBoolean("termux_connection_verified", false)
+                        .putString("server_status", "No callback received from Termux. Open Termux once, enable allow-external-apps=true, confirm RUN_COMMAND permission, then retry.")
+                        .apply()
+                    if (::setupProgress.isInitialized) setupProgress.visibility = View.GONE
+                    if (::setupStatus.isInitialized) setupStatus.text = "Termux connection test timed out."
+                    if (::setupResults.isInitialized) setupResults.text = "Termux: INSTALLED\nRUN_COMMAND permission: GRANTED\nConnection test: NO CALLBACK\n\nOpen Termux once and check allow-external-apps=true in ~/.termux/termux.properties."
+                }
+            }, 30000L)
+        } catch (error: Exception) {
+            val detail = error.message ?: error.javaClass.simpleName
+            prefs.edit()
+                .putBoolean("termux_connection_pending", false)
+                .putBoolean("termux_connection_verified", false)
+                .putString("server_status", "Could not start Termux connection test: $detail")
+                .apply()
+            setupProgress.visibility = View.GONE
+            setupStatus.text = "Termux connection test could not start."
+            setupResults.text = "Check Termux installation, RUN_COMMAND permission and allow-external-apps=true.\n\n$detail"
+        }
     }
 
     private fun openTermuxDownloadPage() {
@@ -365,6 +439,11 @@ class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     private fun startAutomaticEnvironmentSetup() {
+        if (!getSharedPreferences("build_state", MODE_PRIVATE).getBoolean("termux_connection_verified", false)) {
+            setupStatus.text = "Test the Termux connection successfully before installing build tools."
+            setupResults.text = "Step 1 is incomplete: tap Test Termux Connection and wait for its callback."
+            return
+        }
         if (packageManager.getLaunchIntentForPackage("com.termux") == null) {
             updateTermuxInstallStatus()
             return
@@ -1305,7 +1384,13 @@ class MainActivity : androidx.activity.ComponentActivity() {
         info.addView(actionButton("Install Termux") { openTermuxDownloadPage() })
         body.addView(info)
         body.addView(space(10))
-        body.addView(actionButton("Scan & Setup", true) { beginEnvironmentSetup() })
+        body.addView(actionButton("1. Test Termux Connection", true) { beginEnvironmentSetup() })
+        body.addView(space(8))
+        setupInstallButton = actionButton("2. Install / Scan Build Tools") { startAutomaticEnvironmentSetup() }.apply {
+            isEnabled = false
+            alpha = 0.45f
+        }
+        body.addView(setupInstallButton)
         body.addView(space(8))
         setupNextButton = actionButton("Next  →", true) {
             setupScreen.visibility = View.GONE
