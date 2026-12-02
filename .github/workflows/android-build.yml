@@ -2,7 +2,7 @@ name: Build Pocket APK Studio
 
 on:
   push:
-    branches: [main]
+    branches: [main, phase1-internal-terminal]
   pull_request:
     branches: [main]
   workflow_dispatch:
