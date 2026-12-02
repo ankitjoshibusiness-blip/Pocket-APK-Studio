@@ -323,7 +323,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         if (granted) startTermuxConnectionTest()
         else {
             setupStatus.text = "Termux command permission was denied."
-            setupResults.text = "Allow the Termux RUN_COMMAND permission in Android settings, then tap Scan & Setup again."
+            setupResults.text = "Allow the Termux RUN_COMMAND permission in Android settings, then tap Test Termux Connection again."
             setupProgress.visibility = View.GONE
         }
     }
@@ -351,7 +351,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
 
     private fun updateTermuxInstallStatus() {
         val installed = packageManager.getLaunchIntentForPackage("com.termux") != null
-        setupStatus.text = if (installed) "Termux detected. Ready to scan the build environment."
+        setupStatus.text = if (installed) "Termux detected. Test the command connection before installing build tools."
             else "Termux is not installed. Install it first, then return here."
         setupResults.text = if (installed) {
             "Termux: INSTALLED\nUbuntu: Waiting for scan\nJava 17: Waiting for scan\nAndroid SDK: Waiting for scan\nPlatform Tools: Waiting for scan\nBuild Tools: Waiting for scan"
