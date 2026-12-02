@@ -49,6 +49,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.documentfile:documentfile:1.0.1")
 
+    // Official Termux terminal emulator and view (Apache-2.0 components).
+    implementation("com.termux:terminal-view:0.118.3")
+
     // Compose runtime foundation for the real source-preview execution pipeline.
     implementation(platform("androidx.compose:compose-bom:2024.09.00"))
     implementation("androidx.compose.ui:ui")
