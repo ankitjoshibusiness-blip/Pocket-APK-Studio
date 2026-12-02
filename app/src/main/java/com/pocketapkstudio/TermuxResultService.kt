@@ -164,7 +164,7 @@ internal object TermuxResultHandler {
                 .putBoolean("termux_connection_pending", false)
                 .putBoolean("termux_connection_verified", successful)
                 .putString("termux_connection_result", "Termux: INSTALLED\nRUN_COMMAND callback: " +
-                    if (successful) "RECEIVED" else "FAILED / NOT VERIFIED" +
+                    (if (successful) "RECEIVED" else "FAILED / NOT VERIFIED") +
                     "\nCommand exit code: $exitCode\n\n" + combined.takeLast(1400))
                 .putString("server_status", message)
                 .apply()
