@@ -1234,12 +1234,11 @@ class MainActivity : androidx.activity.ComponentActivity() {
         var selectedPage = 0
         var pageTransitionRunning = false
         fun showPage(index: Int) {
-            // Environment Setup is a first-run wizard overlay. Keep it above every
-            // tab until the user completes it; otherwise bringToFront() on a page
-            // can render that page over the wizard and cause overlapping screens.
+            // Allow bottom navigation during first-run setup. Selecting any tab
+            // dismisses the setup surface so it cannot intercept touches or cover
+            // the selected page. The setup state remains saved in preferences.
             if (::setupScreen.isInitialized && setupScreen.visibility == View.VISIBLE) {
-                setupScreen.bringToFront()
-                return
+                setupScreen.visibility = View.GONE
             }
             if (index !in pages.indices || index == selectedPage || pageTransitionRunning) return
             pageTransitionRunning = true
