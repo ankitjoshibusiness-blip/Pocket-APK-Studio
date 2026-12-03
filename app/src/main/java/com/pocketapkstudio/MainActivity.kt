@@ -777,13 +777,8 @@ class MainActivity : androidx.activity.ComponentActivity() {
                     } else Toast.makeText(this, "Enter a valid repository URL.", Toast.LENGTH_SHORT).show()
                 }.show()
         })
-        homeContent.addView(welcomeMenuItem("›_", "Terminal") {
-            val terminal = packageManager.getLaunchIntentForPackage("com.termux")
-            if (terminal != null) startActivity(terminal)
-            else {
-                Toast.makeText(this, "Please install Termux first.", Toast.LENGTH_LONG).show()
-                checkBuildServer()
-            }
+        homeContent.addView(welcomeMenuItem("›_", "Built-in Terminal") {
+            startActivity(Intent(this, com.pocketapkstudio.terminal.BuiltInTerminalActivity::class.java))
         })
         homeContent.addView(welcomeMenuItem("⬡", "APK Tools") { openPage?.invoke(2) })
         homeContent.addView(welcomeMenuItem("▤", "Documentation") {
@@ -1171,6 +1166,21 @@ class MainActivity : androidx.activity.ComponentActivity() {
         homeContent.addView(space(18))
         homeContent.addView(label("Version 1.6 • APK analysis + JADX recovery", 12, 0xFF737B8D.toInt(), false))
 
+        val terminalContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(10), dp(8), dp(16))
+        }
+        terminalContent.addView(space(8))
+        terminalContent.addView(label("BUILT-IN TERMINAL", 22, 0xFFFFFFFF.toInt(), true))
+        terminalContent.addView(label("Run commands inside Pocket APK Studio. Phase 1 uses Android's app-sandbox shell; the custom Termux Linux bootstrap and Ubuntu will follow in later phases.", 13, 0xFFB6BBC9.toInt(), false))
+        terminalContent.addView(space(14))
+        terminalContent.addView(actionButton("Open Built-in Terminal", true) {
+            startActivity(Intent(this, com.pocketapkstudio.terminal.BuiltInTerminalActivity::class.java))
+        })
+        terminalContent.addView(space(8))
+        terminalContent.addView(label("Test commands: id, pwd, uname -a, echo Pocket APK Studio, ls", 12, 0xFF9CC5C3.toInt(), false))
+        val terminalScroll = ScrollView(this).apply { addView(terminalContent); visibility = View.GONE }
+
         val previewContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(10), dp(4), dp(16))
@@ -1214,15 +1224,22 @@ class MainActivity : androidx.activity.ComponentActivity() {
 
         val previewScroll = ScrollView(this).apply { visibility = View.GONE }
         previewScroll.addView(previewContent)
-        val pages = listOf(homeScroll, editorScroll, toolsScroll, previewScroll, settingsScroll)
+        val pages = listOf(homeScroll, editorScroll, toolsScroll, previewScroll, settingsScroll, terminalScroll)
         lateinit var homeTab: Button
         lateinit var editorTab: Button
         lateinit var toolsTab: Button
         lateinit var previewTab: Button
         lateinit var settingsTab: Button
+        lateinit var terminalTab: Button
         var selectedPage = 0
         var pageTransitionRunning = false
         fun showPage(index: Int) {
+            // Allow bottom navigation during first-run setup. Selecting any tab
+            // dismisses the setup surface so it cannot intercept touches or cover
+            // the selected page. The setup state remains saved in preferences.
+            if (::setupScreen.isInitialized && setupScreen.visibility == View.VISIBLE) {
+                setupScreen.visibility = View.GONE
+            }
             if (index !in pages.indices || index == selectedPage || pageTransitionRunning) return
             pageTransitionRunning = true
             val previous = pages[selectedPage]
@@ -1282,7 +1299,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
                     next.scaleY = 1f
                     pageTransitionRunning = false
                 }.start()
-            val buttons = listOf(homeTab, editorTab, toolsTab, previewTab, settingsTab)
+            val buttons = listOf(homeTab, editorTab, toolsTab, previewTab, settingsTab, terminalTab)
             buttons.forEachIndexed { i, button ->
                 button.animate().cancel()
                 button.animate().alpha(if (i == index) 1f else 0.72f).setDuration(180L).start()
@@ -1319,6 +1336,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         addPageBackHeader(toolsContent, "APK Tools")
         addPageBackHeader(previewContent, "App Preview")
         addPageBackHeader(settingsContent, "Settings")
+        addPageBackHeader(terminalContent, "Terminal")
         val tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER
@@ -1330,7 +1348,8 @@ class MainActivity : androidx.activity.ComponentActivity() {
         toolsTab = navButton("⬡", "Tools") { showPage(2) }
         previewTab = navButton("◉", "Preview") { showPage(3) }
         settingsTab = navButton("⚙", "Settings") { showPage(4) }
-        listOf(homeTab, editorTab, toolsTab, previewTab, settingsTab).forEach {
+        terminalTab = navButton(">_", "Terminal") { showPage(5) }
+        listOf(homeTab, editorTab, toolsTab, previewTab, settingsTab, terminalTab).forEach {
             it.layoutParams = LinearLayout.LayoutParams(0, dp(58), 1f).apply {
                 leftMargin = dp(2); rightMargin = dp(2)
             }
