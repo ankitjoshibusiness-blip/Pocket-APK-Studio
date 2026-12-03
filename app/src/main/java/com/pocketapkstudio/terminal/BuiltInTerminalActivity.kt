@@ -97,10 +97,22 @@ class BuiltInTerminalActivity : Activity(), TerminalSessionClient, TerminalViewC
             "TERM=xterm-256color",
             "LANG=C.UTF-8"
         )
-        session = TerminalSession("/system/bin/sh", home, arrayOf("-i"), env, 2000, this).also {
-            terminalView.attachSession(it)
+        try {
+            session = TerminalSession("/system/bin/sh", home, arrayOf("-i"), env, 2000, this).also {
+                terminalView.attachSession(it)
+            }
+            terminalView.requestFocus()
+        } catch (error: Throwable) {
+            android.util.Log.e("PocketTerminal", "Unable to start embedded shell", error)
+            val details = TextView(this).apply {
+                text = "Terminal could not start.\n\n${error.javaClass.simpleName}: ${error.message ?: "No error details"}\n\nPlease share a screenshot of this message."
+                setTextColor(Color.rgb(255, 190, 150))
+                textSize = 13f
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+            }
+            root.addView(details, LinearLayout.LayoutParams(-1, -2))
+            Toast.makeText(this, "Built-in shell failed to start", Toast.LENGTH_LONG).show()
         }
-        terminalView.requestFocus()
     }
 
     private fun toolButton(label: String,
@@ -118,7 +130,7 @@ class BuiltInTerminalActivity : Activity(), TerminalSessionClient, TerminalViewC
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    override fun onResume() { super.onResume(); visible = true; terminalView.requestFocus() }
+    override fun onResume() { super.onResume(); visible = true; if (::terminalView.isInitialized) terminalView.requestFocus() }
     override fun onPause() { visible = false; super.onPause() }
     override fun onDestroy() { session?.finishIfRunning(); session = null; super.onDestroy() }
 
